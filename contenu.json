@@ -1,5 +1,8 @@
 {
-  "apparence": { "design": "fil", "couleurs": "papier" },
+  "apparence": {
+    "design": "fil",
+    "couleurs": "papier"
+  },
   "moi": {
     "bio": "Je m’appelle Rémy. Je joue de la guitare et je chante depuis plusieurs années. J’ai toujours aimé lire, écrire et composer.\n\nJ’aime presque tous les styles de musique, surtout la pop anglaise, la chanson française, le fingerpicking, et tout ce qui m’emporte lorsque je l’écoute.",
     "email": "devoddere.remy@gmail.com",
@@ -7,7 +10,7 @@
     "reseaux": [
       {
         "nom": "Facebook",
-        "url": "https://www.facebook.com/Remyacoustique/"
+        "url": "https://www.facebook.com/devoddere.remy/"
       },
       {
         "nom": "YouTube",
