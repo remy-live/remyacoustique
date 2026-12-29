@@ -40,6 +40,7 @@ const RUBRIQUES = {
       { nom: 'son', texte: 'Choisir le morceau', type: 'son' },
       { nom: 'titre', texte: 'Titre', requis: true },
       { nom: 'info', texte: 'À savoir', aide: 'album, année, musiciens…' },
+      { nom: 'texte', texte: 'Petit texte qui se déplie', type: 'long', aide: 'facultatif : l’histoire du morceau, les paroles…' },
       { nom: 'image', texte: 'Ajouter une pochette', type: 'photo' },
     ],
     resume: (m) => [m.titre, m.info],
@@ -76,8 +77,12 @@ export async function ouvrir(redessiner, code) {
   codeRecu = code || codeRecu;
   if (code) history.replaceState(null, '', '#publier');
   etat = null;
-  await verifierAcces();
-  await dessiner();
+  try {
+    await verifierAcces();
+    await dessiner();
+  } catch (erreur) {
+    page.replaceChildren(el('a', { className: 'retour', href: '#accueil' }, '← Retour au site'), el('h1', {}, 'Publier'), message(erreur.message, true));
+  }
 }
 
 export function preparerModification(cle, id) {

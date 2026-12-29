@@ -1,6 +1,7 @@
 // La musique du site : un seul son à la fois, et le morceau suivant s'enchaîne.
 // Rien n'est téléchargé avant le premier appui.
 import { el, imageSure, sonSur } from './outils.js';
+import { paragraphes } from './texte.js';
 
 const son = new Audio();
 son.preload = 'none';
@@ -27,6 +28,7 @@ function ligne(m) {
     el('div', {}, el('b', {}, m.titre), m.info && el('span', {}, m.info),
       el('input', { type: 'range', min: 0, max: m.son.duree || 1, value: 0, 'aria-label': `Position dans ${m.titre}`, hidden: true, oninput: (e) => { son.currentTime = Number(e.target.value); } })),
     el('span', { className: 'duree' }),
+    m.texte && el('details', {}, el('summary', {}, 'Lire le texte'), paragraphes(m.texte)),
   );
 }
 

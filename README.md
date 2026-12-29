@@ -16,7 +16,7 @@ Partout ailleurs que sur `remyacoustique.fr`, la zone est en mode essai : rien n
 
 | Dossier | Rôle |
 | --- | --- |
-| `www/` | Le site. Son `.htaccess` n'autorise qu'un programme : `publier.php` |
+| `www/` | Le site. `publier.php` pose lui-même le `.htaccess`, qui n'autorise aucun autre programme |
 | `remyacoustique-prive/` | Créé tout seul à côté de `www/` : mot de passe (haché), sessions, 200 dernières versions du contenu, morceaux retirés depuis moins de 30 jours |
 
 Il faut PHP 7.0 ou plus.

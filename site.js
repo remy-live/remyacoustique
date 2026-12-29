@@ -1,7 +1,7 @@
 import { charger, enregistrer, enLigne, lectureIntegree, habitue } from './contenu.js';
 import { appliquer, retenir, barre } from './apparence.js';
 import { el, jour, dateLongue, dateSimple, heure, aujourdhui, lienSur, imageSure, imageVideo } from './outils.js';
-import { rendre, enTexte, premier, liens } from './texte.js';
+import { rendre, enTexte, premier, paragraphes } from './texte.js';
 import { lecteur, bouton, trouver, pause } from './lecteur.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,9 +12,6 @@ function image(url, texte) {
   const source = imageSure(url);
   return source && el('img', { src: source, alt: texte, loading: 'lazy' });
 }
-
-// Texte simple : une ligne vide sépare les paragraphes.
-const paragraphes = (texte) => texte.split(/\n\s*\n/).filter((bloc) => bloc.trim()).map((bloc) => el('p', {}, liens(bloc.trim())));
 
 // --- Concerts ---
 

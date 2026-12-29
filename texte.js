@@ -53,3 +53,6 @@ function habiller(texte, { bold, italic, link } = {}) {
 // Une adresse collée telle quelle devient un lien.
 export const liens = (texte) => texte.split(/(https:\/\/[^\s<>"]+)/).filter(Boolean).map((bout) => (
   /^https:\/\/\S/.test(bout) ? el('a', { href: bout }, bout.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')) : bout));
+
+// Texte simple : une ligne vide sépare les paragraphes.
+export const paragraphes = (texte) => texte.split(/\n\s*\n/).filter((bloc) => bloc.trim()).map((bloc) => el('p', {}, liens(bloc.trim())));

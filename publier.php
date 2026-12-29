@@ -11,6 +11,7 @@ header('X-Content-Type-Options: nosniff');
 
 const SITE = __DIR__;
 define('PRIVE', dirname(__DIR__) . '/remyacoustique-prive');
+const CODE_INSTALLATION = ''; // empreinte du code du premier lien, remplie à la livraison
 const COOKIE = 'remy-publier';
 const JOURS_OUVERTS = 90;
 const POIDS_FICHIER = 60000000;
@@ -31,6 +32,46 @@ function repondre(array $donnees, $code = 200)
     http_response_code($code);
     echo json_encode($donnees, JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+// Les réglages du serveur pour ce site. Un fichier dont le nom commence par un point est caché sur un Mac et
+// s'oublie dans un transfert : ce programme le pose lui-même.
+const REGLAGES = <<<'HTACCESS'
+# Posé par publier.php, le seul programme qui a le droit de tourner ici.
+Options -Indexes
+ErrorDocument 404 /404.html
+
+<FilesMatch "(?i)\.(php\d*|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>
+<Files "publier.php">
+  Require all granted
+</Files>
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+# Le navigateur demande à chaque visite si ces fichiers ont changé : une mise à jour se voit tout de suite.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+RewriteEngine On
+RewriteCond %{SERVER_PORT} 80
+RewriteRule ^ https://remyacoustique.fr%{REQUEST_URI} [R=301,L,NE]
+
+HTACCESS;
+
+function preparer()
+{
+    try {
+        dossier_prive();
+        if (@file_get_contents(SITE . '/.htaccess') !== REGLAGES) ecrire(SITE . '/.htaccess', REGLAGES, 0644);
+    } catch (Refus $refus) {
+        // La première écriture dira ce qui bloque, dans le formulaire.
+    }
 }
 
 // --- Fichiers privés ---
@@ -143,8 +184,7 @@ function choisir()
 {
     compter_essai();
     if (mot_enregistre()) refuser(403, 'Le mot de passe est déjà choisi. Recharge la page.');
-    $attendu = trim((string) @file_get_contents(SITE . '/.code-installation'));
-    if (strlen($attendu) !== 64 || !hash_equals($attendu, hash('sha256', champ('code')))) refuser(403, 'Ce n’est pas le bon code d’installation.');
+    if (!CODE_INSTALLATION || !hash_equals(CODE_INSTALLATION, hash('sha256', champ('code')))) refuser(403, 'Ce n’est pas le bon code d’installation.');
     $longueur = strlen(champ('mot'));
     if ($longueur < 10 || $longueur > 72) refuser(400, 'Le mot de passe doit avoir entre 10 et 72 caractères.');
     $empreinte = password_hash(champ('mot'), PASSWORD_BCRYPT, ['cost' => 12]);
@@ -318,7 +358,7 @@ try {
     $geste = isset($_GET['geste']) ? $_GET['geste'] : '';
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if ($geste !== 'etat') refuser(404, 'Rien ici.');
-        dossier_prive();
+        preparer();
         $choisi = mot_enregistre() !== null;
         repondre(['ouvert' => est_ouvert(), 'choisi' => $choisi, 'pret' => $choisi && is_writable(PRIVE) && is_writable(SITE)]);
     }

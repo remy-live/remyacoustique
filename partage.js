@@ -10,7 +10,7 @@ export const versFacebook = (x) => `https://www.facebook.com/sharer/sharer.php?u
 
 function resumer(x) {
   if (Array.isArray(x.texte)) return { titre: x.titre, resume: enTexte(x.texte).slice(0, 200), image: premier(x.texte, 'photo'), video: premier(x.texte, 'youtube'), suite: `../#${x.id}` };
-  if (x.son) return { titre: `À écouter : ${x.titre}`, resume: x.info || 'Un morceau de Rémy en acoustique.', image: x.image, suite: `../#${x.id}` };
+  if (x.son) return { titre: `À écouter : ${x.titre}`, resume: x.info || x.texte?.slice(0, 200) || 'Un morceau de Rémy en acoustique.', image: x.image, suite: `../#${x.id}` };
   const quand = dateLongue(x.date) + (x.heure ? `, ${heure(x.heure)}` : '');
   return { titre: `Concert : ${x.lieu}, ${x.ville}`, resume: [quand, x.info].filter(Boolean).join('. '), image: x.image, suite: '../#concerts' };
 }

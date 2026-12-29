@@ -125,6 +125,10 @@ a{color:inherit;text-underline-offset:.18em}
 .morceau b{display:block;font:700 25px/1.1 var(--titre)}
 .morceau div span{display:block;color:var(--discret);font-size:16px}
 .morceau input{display:block;width:100%;height:28px;margin:2px 0 0;accent-color:var(--accent);cursor:pointer}
+.morceau details{grid-column:1/-1;padding-left:62px}
+.morceau summary{width:fit-content;padding:5px 0;font-size:17px;font-weight:650;cursor:pointer}
+.morceau summary::marker{color:var(--accent)}
+.morceau details p{max-width:62ch;padding-bottom:12px;white-space:pre-line}
 .duree{color:var(--discret);font-size:16px;font-variant-numeric:tabular-nums;text-align:right}
 .jouer{border:0;background:none;color:inherit;font:inherit;cursor:pointer;--signe:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M18 13.5v19l16-9.5z' fill='%23fff'/%3E%3C/svg%3E")}
 .jouer.en-lecture{--signe:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M15.5 13.5h5.5v19h-5.5zM25 13.5h5.5v19H25z' fill='%23fff'/%3E%3C/svg%3E")}
@@ -260,6 +264,7 @@ body:has(#publier:not([hidden])) .nuancier{display:none}
   .une img{max-height:440px}
   .video b{font-size:21px}
   .onglets{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .morceau details{padding-left:0}
   .morceau{gap:0 12px}.morceau b{font-size:22px}
   .vignette::after{left:8px;bottom:8px;transform:scale(.82);transform-origin:left bottom}
 }
