@@ -8,6 +8,7 @@ const BRANCHE = 'main';
 const API = `https://api.github.com/repos/${DEPOT}/`;
 const CLE_JETON = 'remy-jeton';
 const CLE_ESSAI = 'remy-essai';
+const LISTES = ['concerts', 'articles', 'videos', 'musiques'];
 
 export const enLigne = /^(www\.)?remyacoustique\.fr$/.test(location.hostname);
 
@@ -46,11 +47,13 @@ function reprendreEssai(essai, base) {
       ...(a.video ? [{ insert: { youtube: a.video } }] : []),
     ];
   }
-  for (const cle of ['concerts', 'articles', 'videos']) {
+  // Un morceau essayé ne vit que le temps de la page : son fichier est trop lourd pour ce stockage.
+  essai.musiques = (essai.musiques || []).filter((m) => !m.son.fichier.startsWith('blob:'));
+  for (const cle of LISTES) {
     const connus = new Set([...(essai.connus || []), ...essai[cle].map((x) => x.id)]);
     essai[cle].unshift(...base[cle].filter((x) => !connus.has(x.id)));
   }
-  essai.connus = ['concerts', 'articles', 'videos'].flatMap((cle) => base[cle].map((x) => x.id));
+  essai.connus = LISTES.flatMap((cle) => base[cle].map((x) => x.id));
   return essai;
 }
 
@@ -95,43 +98,59 @@ export function effacerEssai() {
   courant = null;
 }
 
-// Dépose les photos ({ nom, source } avec une adresse data:), applique `modifier(contenu, adresses)`
-// à la dernière version du contenu, puis l'enregistre.
-// `page(contenu)` peut rendre une page de partage { chemin, texte } à déposer avec le reste.
-export async function enregistrer(modifier, intitule, photos = [], page = null) {
+// Applique `modifier(contenu, adresses)` à la dernière version du contenu, puis l'enregistre.
+// `depots` : les fichiers à déposer, { chemin, source }, où la source est une photo (adresse data:), un fichier
+// choisi, ou { sha } pour remettre un fichier retiré juste avant. `retirer` : le chemin d'un fichier à enlever,
+// dont le sha est rendu. `page()` peut rendre une page de partage { chemin, texte } à déposer avec le reste.
+export async function enregistrer(modifier, intitule, { depots = [], retirer = null, page = null } = {}) {
   if (!enLigne) {
     const copie = structuredClone(await charger());
-    modifier(copie, photos.map((photo) => photo.source));
+    modifier(copie, depots.map(({ source }) => (source instanceof File ? URL.createObjectURL(source) : source)));
     if (!memoire.ecrire(CLE_ESSAI, JSON.stringify(copie))) throw new Error('Plus de place pour l’essai : les photos y sont limitées. Sur le vrai site, il n’y a pas cette limite.');
     courant = copie;
-    return;
+    return null;
   }
 
-  // Photos, contenu et page de partage partent dans un seul commit : une publication = une mise en ligne.
-  const adresses = photos.map((photo) => `images/${photo.nom}.jpg`);
-  const images = [];
-  for (const [i, photo] of photos.entries()) {
-    const { sha } = await demander('git/blobs', 'POST', { content: photo.source.split(',')[1], encoding: 'base64' });
-    images.push({ ...fichier(adresses[i]), sha });
+  // Fichiers, contenu et page de partage partent dans un seul commit : une publication = une mise en ligne.
+  const nouveaux = [];
+  for (const { chemin, source } of depots) {
+    const sha = source.sha || (await demander('git/blobs', 'POST', { content: await enBase64(source), encoding: 'base64' })).sha;
+    nouveaux.push({ ...fichier(chemin), sha });
   }
 
   for (let essai = 0; ; essai++) {
     const parent = (await demander(`git/ref/heads/${BRANCHE}`)).object.sha;
     const contenu = JSON.parse(texteDepuis64((await demander(`contents/contenu.json?ref=${parent}`)).content));
-    modifier(contenu, adresses);
+    modifier(contenu, depots.map(({ chemin }) => chemin));
     const partage = page?.();
+    const retire = retirer && await empreinte(retirer, parent);
     const { tree: base } = await demander(`git/commits/${parent}`);
     const arbre = await demander('git/trees', 'POST', { base_tree: base.sha, tree: [
-      ...images,
+      ...nouveaux,
       { ...fichier('contenu.json'), content: `${JSON.stringify(contenu, null, 2)}\n` },
       ...(partage ? [{ ...fichier(partage.chemin), content: partage.texte }] : []),
+      ...(retire ? [{ ...fichier(retirer), sha: null }] : []),
     ] });
     const commit = await demander('git/commits', 'POST', { message: intitule, tree: arbre.sha, parents: [parent] });
     const reponse = await github(`git/refs/heads/${BRANCHE}`, { method: 'PATCH', corps: { sha: commit.sha } });
-    if (reponse.ok) { courant = contenu; return; }
+    if (reponse.ok) { courant = contenu; return retire; }
     // Le dépôt a changé entre-temps : on recommence à partir de la nouvelle version.
     if (![409, 422].includes(reponse.status) || essai >= 2) throw new Error(message(reponse.status));
   }
+}
+
+const enBase64 = async (source) => (source instanceof File ? await adresseData(source) : source).split(',')[1];
+
+const adresseData = (fichier) => new Promise((ok, ko) => {
+  const lecture = new FileReader();
+  lecture.onload = () => ok(lecture.result);
+  lecture.onerror = () => ko(new Error('Ce fichier ne se lit plus. Choisis-le à nouveau.'));
+  lecture.readAsDataURL(fichier);
+});
+
+async function empreinte(chemin, version) {
+  const voisins = await demander(`contents/${chemin.slice(0, chemin.lastIndexOf('/'))}?ref=${version}`);
+  return voisins.find((f) => f.path === chemin)?.sha;
 }
 
 const fichier = (path) => ({ path, mode: '100644', type: 'blob' });
@@ -154,6 +173,7 @@ function github(chemin, { method = 'GET', corps, cle = jeton } = {}) {
 function message(code) {
   if (code === 401) return 'La clé GitHub n’est plus valable. Refais la liaison avec une nouvelle clé.';
   if (code === 403 || code === 404) return `La clé GitHub ne donne pas accès au dépôt ${DEPOT}. Vérifie le droit « Contents : Read and write ».`;
+  if (code === 413) return 'Ce fichier est trop lourd pour GitHub.';
   if (code === 409 || code === 422) return 'Le contenu vient d’être modifié ailleurs. Réessaie.';
   return `GitHub a répondu une erreur (${code}). Réessaie dans un instant.`;
 }

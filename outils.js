@@ -22,9 +22,11 @@ export function aujourdhui() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Seules ces adresses peuvent devenir un lien ou une image.
+// Seules ces adresses peuvent devenir un lien, une image ou un son.
 export const lienSur = (url) => (/^https:\/\//.test(url || '') ? url : null);
 export const imageSure = (url) => (/^(images\/[\w.-]+|data:image\/jpeg;base64,[\w+/=]+)$/.test(url || '') ? url : null);
+
+export const sonSur = (url) => (/^(musique\/[\w.-]+\.(mp3|m4a)|blob:.+)$/.test(url || '') ? url : null);
 
 export const idYoutube = (lien) => lien.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/)?.[1];
 

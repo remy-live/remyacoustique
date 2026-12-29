@@ -34,6 +34,17 @@ const RUBRIQUES = {
     trier: (a, b) => b.date.localeCompare(a.date),
     creer: (v) => ({ id: identifiant('article', v.titre), ...v }),
   },
+  musiques: {
+    partageable: true, onglet: 'Musique', nouveau: 'Ajouter un morceau', ancre: (m) => m.id,
+    champs: [
+      { nom: 'son', texte: 'Choisir le morceau', type: 'son' },
+      { nom: 'titre', texte: 'Titre', requis: true },
+      { nom: 'info', texte: 'À savoir', aide: 'album, année, musiciens…' },
+      { nom: 'image', texte: 'Ajouter une pochette', type: 'photo' },
+    ],
+    resume: (m) => [m.titre, m.info],
+    creer: (v) => ({ id: identifiant('morceau', v.titre), date: aujourdhui(), ...v }),
+  },
   videos: {
     onglet: 'Vidéo', nouveau: 'Ajouter une vidéo', ancre: () => 'videos',
     champs: [
@@ -109,7 +120,7 @@ async function formulaire(contenu) {
   const reprise = brouillon?.id === enModification ? brouillon.valeurs : {};
 
   const zoneEtat = el('div', { role: 'status' }, etat);
-  const signaler = (texte) => zoneEtat.replaceChildren(message(texte, true));
+  const signaler = (texte) => zoneEtat.replaceChildren(...(texte ? [message(texte, true)] : []));
   const champs = [];
   const change = () => {
     const valeurs = Object.fromEntries(champs.map((c) => [c.nom, c.brut()]));
@@ -203,10 +214,44 @@ const CHAMPS = {
     const entree = el('input', { id: `champ-${champ.nom}`, type: 'file', accept: 'image/*', onchange: async () => {
       const [fichier] = entree.files;
       if (!fichier) return;
-      try { montrer(await reduire(fichier)); change(); } catch { signaler('Cette image ne s’ouvre pas. Essaie avec une photo JPEG ou PNG.'); }
+      try { montrer(await reduire(fichier)); signaler(''); change(); } catch { signaler('Cette image ne s’ouvre pas. Essaie avec une photo JPEG ou PNG.'); }
       entree.value = '';
     } });
     return { noeud: el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, champ.texte), apercu, retirer), brut: () => source, valeur: () => source };
+  },
+
+  // Le fichier choisi reste sur l'appareil jusqu'à la publication : il est trop lourd pour le brouillon.
+  son(champ, depart = null, { signaler, change }) {
+    let choix = depart;
+    const ecoute = el('audio', { controls: true });
+    const montrer = () => {
+      ecoute.hidden = !choix;
+      if (choix) ecoute.src = estNouvelle(choix.fichier) ? URL.createObjectURL(choix.fichier) : choix.fichier;
+    };
+    montrer();
+    const entree = el('input', { id: `champ-${champ.nom}`, type: 'file', accept: '.mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a', onchange: async () => {
+      const [fichier] = entree.files;
+      if (!fichier) return;
+      try {
+        choix = await lireSon(fichier);
+        signaler('');
+        montrer();
+        const titre = page.querySelector('#champ-titre');
+        titre.value ||= fichier.name.replace(/\.\w+$/, '').replace(/^\d+[\s._-]+/, '').replace(/_/g, ' ').trim();
+        change();
+      } catch (erreur) {
+        signaler(erreur.message);
+      }
+      entree.value = '';
+    } });
+    return {
+      noeud: el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, champ.texte), el('small', {}, 'MP3 ou M4A, 20 Mo maximum'), ecoute),
+      brut: () => (choix && !estNouvelle(choix.fichier) ? choix : undefined),
+      valeur() {
+        if (!choix) { entree.focus(); throw new Error('Il manque : le morceau.'); }
+        return choix;
+      },
+    };
   },
 
   reseaux(champ, depart = [], { change }) {
@@ -255,21 +300,23 @@ function nomReseau(saisie) {
 
 // --- Publication ---
 
-const estNouvelle = (source) => typeof source === 'string' && source.startsWith('data:');
+const estNouvelle = (source) => source instanceof File || (typeof source === 'string' && source.startsWith('data:'));
 
 async function publier(r, valeurs) {
   const id = enModification;
   const intitule = r.unique ? 'Mes infos' : r.resume(r.creer(valeurs)).filter(Boolean).join(', ');
 
-  // Les nouvelles photos partent d'abord, puis leur adresse remplace l'image dans le contenu.
-  const sources = [valeurs.image, ...(Array.isArray(valeurs.texte) ? valeurs.texte.map((op) => op.insert?.photo) : [])].filter(estNouvelle);
-  const photos = sources.map((source, i) => ({ source, nom: `${identifiant('photo', intitule)}-${Date.now().toString(36)}${i || ''}` }));
+  // Les nouveaux fichiers partent d'abord, puis leur adresse prend leur place dans le contenu.
+  const sources = [valeurs.image, valeurs.son?.fichier, ...(Array.isArray(valeurs.texte) ? valeurs.texte.map((op) => op.insert?.photo) : [])].filter(estNouvelle);
+  const depots = sources.map((source, i) => ({ source, chemin: nommer(source, intitule, `${Date.now().toString(36)}${i || ''}`) }));
+  const remplace = estNouvelle(valeurs.son?.fichier) && (await charger()).musiques.find((m) => m.id === id)?.son.fichier;
 
   let resultat;
   await enregistrer((contenu, adresses) => {
     const ranger = (source) => (estNouvelle(source) ? adresses[sources.indexOf(source)] : source);
     const pretes = { ...valeurs };
     if (valeurs.image) pretes.image = ranger(valeurs.image);
+    if (valeurs.son) pretes.son = { ...valeurs.son, fichier: ranger(valeurs.son.fichier) };
     if (Array.isArray(valeurs.texte)) pretes.texte = valeurs.texte.map((op) => (op.insert?.photo ? { insert: { photo: ranger(op.insert.photo) } } : op));
 
     if (r.unique) { Object.assign(contenu.moi, pretes); return; }
@@ -284,7 +331,7 @@ async function publier(r, valeurs) {
       resultat.id += `-${n}`;
     }
     elements.unshift(resultat);
-  }, intitule, photos, r.partageable && (() => pagePartage(resultat)));
+  }, intitule, { depots, retirer: remplace, page: r.partageable && (() => pagePartage(resultat)) });
 
   memoire.effacer(cleBrouillon());
   enModification = null;
@@ -327,10 +374,9 @@ function liste(contenu) {
 function boutonSupprimer(x, titre) {
   const cle = rubrique;
   let arme = false;
-  const changer = async (modifier, intitule, suite) => {
+  const changer = async (modifier, intitule, options, suite) => {
     try {
-      await enregistrer(modifier, intitule);
-      etat = suite();
+      etat = suite(await enregistrer(modifier, intitule, options));
       afficher(await charger());
     } catch (erreur) {
       etat = message(erreur.message, true);
@@ -345,10 +391,11 @@ function boutonSupprimer(x, titre) {
       return;
     }
     bouton.disabled = true;
-    changer((contenu) => { contenu[cle] = contenu[cle].filter((y) => y.id !== x.id); }, `Suppression : ${titre}`, () => {
+    const chemin = x.son?.fichier; // la musique est retirée du site avec son annonce ; les photos restent
+    changer((contenu) => { contenu[cle] = contenu[cle].filter((y) => y.id !== x.id); }, `Suppression : ${titre}`, { retirer: chemin }, (sha) => {
       if (enModification === x.id) { enModification = null; memoire.effacer(cleBrouillon()); }
       const fait = message(`Supprimé : ${titre}. `);
-      fait.append(el('button', { type: 'button', className: 'lien', onclick: () => changer((contenu) => { if (!contenu[cle].some((y) => y.id === x.id)) contenu[cle].unshift(x); }, `Rétabli : ${titre}`, () => message(`Rétabli : ${titre}.`)) }, 'Annuler la suppression'));
+      fait.append(el('button', { type: 'button', className: 'lien', onclick: () => changer((contenu) => { if (!contenu[cle].some((y) => y.id === x.id)) contenu[cle].unshift(x); }, `Rétabli : ${titre}`, { depots: sha ? [{ chemin, source: { sha } }] : [] }, () => message(`Rétabli : ${titre}.`)) }, 'Annuler la suppression'));
       return fait;
     });
   } }, 'Supprimer');
@@ -459,6 +506,32 @@ function pied() {
 function identifiant(prefixe, texte) {
   const mots = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `${prefixe}-${mots.slice(0, 60).replace(/-$/, '')}`;
+}
+
+const nommer = (source, intitule, suffixe) => (source instanceof File
+  ? `musique/${identifiant('morceau', intitule)}-${suffixe}.${source.name.split('.').pop().toLowerCase()}`
+  : `images/${identifiant('photo', intitule)}-${suffixe}.jpg`);
+
+const POIDS_SON = 20e6;
+
+// Vérifie que le navigateur sait lire ce fichier, et mesure sa durée.
+async function lireSon(fichier) {
+  if (!/\.(mp3|m4a)$/i.test(fichier.name)) throw new Error('Il me faut un fichier MP3 ou M4A. Sur Mac, l’application Musique sait convertir les autres formats.');
+  if (fichier.size > POIDS_SON) throw new Error(`Ce fichier pèse ${Math.round(fichier.size / 1e6)} Mo, la limite est de 20 Mo. Exporte-le en MP3 à 192 ou 256 kb/s.`);
+  const url = URL.createObjectURL(fichier);
+  try {
+    const duree = await new Promise((ok, ko) => {
+      const essai = new Audio();
+      essai.onloadedmetadata = () => ok(essai.duration);
+      essai.onerror = () => ko(new Error('Ce fichier ne se lit pas. Exporte-le à nouveau en MP3.'));
+      setTimeout(ok, 8000, 0); // certains téléphones attendent un appui pour lire : la durée s'affichera à l'écoute
+      essai.preload = 'metadata';
+      essai.src = url;
+    });
+    return { fichier, duree: Number.isFinite(duree) ? Math.round(duree) : 0 };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 // Réduit la photo avant l'envoi : une photo d'iPhone passe de 4 Mo à environ 300 Ko.

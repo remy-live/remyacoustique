@@ -2,6 +2,7 @@ import { charger, enregistrer, enLigne, lectureIntegree, relie } from './contenu
 import { appliquer, retenir, barre } from './apparence.js';
 import { el, jour, dateLongue, dateSimple, heure, aujourdhui, lienSur, imageSure, imageVideo } from './outils.js';
 import { rendre, enTexte, premier, liens } from './texte.js';
+import { lecteur, bouton, trouver, pause } from './lecteur.js';
 
 const $ = (id) => document.getElementById(id);
 const PASSES_VISIBLES = 8;
@@ -123,6 +124,7 @@ function vignette(v, liste) {
     onclick: (e) => {
       if (!lectureIntegree || e.metaKey || e.ctrlKey || cadre.classList.contains('lecture')) return;
       e.preventDefault();
+      pause();
       cadre.classList.add('lecture');
       cadre.replaceChildren(el('iframe', { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`, title: v.titre, allow: 'autoplay; fullscreen; picture-in-picture' }));
     },
@@ -138,7 +140,18 @@ function videos(liste) {
   }));
 }
 
-// --- Albums, présentation, contact ---
+// --- Musique, albums, présentation, contact ---
+
+function musiques(liste) {
+  $('morceaux').hidden = !liste.length;
+  $('morceaux').replaceChildren(...lecteur(liste));
+}
+
+// Dans un album, un titre s'écoute dès que le morceau du même nom est sur le site.
+function piste(titre) {
+  const morceau = trouver(titre);
+  return el('li', {}, morceau ? bouton(morceau, titre) : titre);
+}
 
 function albums(liste) {
   $('liste-albums').replaceChildren(...liste.map((a) => el('article', { className: 'album' },
@@ -147,7 +160,7 @@ function albums(liste) {
       el('h3', {}, a.titre),
       el('span', {}, String(a.annee)),
       el('p', {}, a.texte),
-      el('ol', {}, a.pistes.map((piste) => el('li', {}, piste))),
+      el('ol', {}, a.pistes.map(piste)),
       lienSur(a.ecouter) && el('a', { href: a.ecouter }, 'Écouter sur Spotify'),
     ),
   )));
@@ -172,6 +185,7 @@ function afficher(contenu) {
   concerts(contenu.concerts);
   nouvelles(contenu.articles, contenu.videos);
   videos(contenu.videos);
+  musiques(contenu.musiques);
   albums(contenu.albums);
   moi(contenu.moi);
 }
