@@ -5,7 +5,7 @@
 
 export const DEPOT = 'remy-live/remyacoustique';
 const BRANCHE = 'main';
-const API = `https://api.github.com/repos/${DEPOT}/contents/`;
+const API = `https://api.github.com/repos/${DEPOT}/`;
 const CLE_JETON = 'remy-jeton';
 const CLE_ESSAI = 'remy-essai';
 
@@ -64,7 +64,8 @@ export const verrouiller = () => { jeton = null; };
 export const delier = () => { jeton = null; memoire.effacer(CLE_JETON); };
 
 export async function relier(cle, motDePasse) {
-  const reponse = await github('contenu.json', { cle });
+  // Un petit essai d'écriture (invisible dans le dépôt) : lire ne prouverait rien, le dépôt est public.
+  const reponse = await github('git/blobs', { method: 'POST', corps: { content: 'essai', encoding: 'utf-8' }, cle });
   if (!reponse.ok) throw new Error(message(reponse.status));
   const sel = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -106,41 +107,43 @@ export async function enregistrer(modifier, intitule, photos = [], page = null) 
     return;
   }
 
-  const adresses = [];
-  for (const photo of photos) {
-    const chemin = `images/${photo.nom}.jpg`;
-    await deposer(chemin, photo.source.split(',')[1], `Photo : ${intitule}`);
-    adresses.push(chemin);
+  // Photos, contenu et page de partage partent dans un seul commit : une publication = une mise en ligne.
+  const adresses = photos.map((photo) => `images/${photo.nom}.jpg`);
+  const images = [];
+  for (const [i, photo] of photos.entries()) {
+    const { sha } = await demander('git/blobs', 'POST', { content: photo.source.split(',')[1], encoding: 'base64' });
+    images.push({ ...fichier(adresses[i]), sha });
   }
+
   for (let essai = 0; ; essai++) {
-    const lecture = await github('contenu.json');
-    if (!lecture.ok) throw new Error(message(lecture.status));
-    const fichier = await lecture.json();
-    const contenu = JSON.parse(texteDepuis64(fichier.content));
+    const parent = (await demander(`git/ref/heads/${BRANCHE}`)).object.sha;
+    const contenu = JSON.parse(texteDepuis64((await demander(`contents/contenu.json?ref=${parent}`)).content));
     modifier(contenu, adresses);
-    const ecriture = await github('contenu.json', {
-      method: 'PUT',
-      corps: { message: intitule, branch: BRANCHE, sha: fichier.sha, content: texteVers64(JSON.stringify(contenu, null, 2) + '\n') },
-    });
-    if (ecriture.ok) {
-      courant = contenu;
-      const partage = page?.();
-      if (partage) await deposer(partage.chemin, texteVers64(partage.texte), `Partage : ${intitule}`);
-      return;
-    }
-    if (ecriture.status !== 409 || essai >= 2) throw new Error(message(ecriture.status));
+    const partage = page?.();
+    const { tree: base } = await demander(`git/commits/${parent}`);
+    const arbre = await demander('git/trees', 'POST', { base_tree: base.sha, tree: [
+      ...images,
+      { ...fichier('contenu.json'), content: `${JSON.stringify(contenu, null, 2)}\n` },
+      ...(partage ? [{ ...fichier(partage.chemin), content: partage.texte }] : []),
+    ] });
+    const commit = await demander('git/commits', 'POST', { message: intitule, tree: arbre.sha, parents: [parent] });
+    const reponse = await github(`git/refs/heads/${BRANCHE}`, { method: 'PATCH', corps: { sha: commit.sha } });
+    if (reponse.ok) { courant = contenu; return; }
+    // Le dépôt a changé entre-temps : on recommence à partir de la nouvelle version.
+    if (![409, 422].includes(reponse.status) || essai >= 2) throw new Error(message(reponse.status));
   }
 }
 
-async function deposer(chemin, base64, intitule) {
-  const existant = await github(chemin);
-  const sha = existant.ok ? (await existant.json()).sha : undefined;
-  const reponse = await github(chemin, { method: 'PUT', corps: { message: intitule, branch: BRANCHE, content: base64, sha } });
+const fichier = (path) => ({ path, mode: '100644', type: 'blob' });
+
+async function demander(chemin, method, corps) {
+  const reponse = await github(chemin, { method, corps });
   if (!reponse.ok) throw new Error(message(reponse.status));
+  return reponse.json();
 }
 
 function github(chemin, { method = 'GET', corps, cle = jeton } = {}) {
-  return fetch(API + chemin + (method === 'GET' ? `?ref=${BRANCHE}` : ''), {
+  return fetch(API + chemin, {
     method,
     cache: 'no-store',
     headers: { Authorization: `Bearer ${cle}`, Accept: 'application/vnd.github+json' },
@@ -151,13 +154,8 @@ function github(chemin, { method = 'GET', corps, cle = jeton } = {}) {
 function message(code) {
   if (code === 401) return 'La clé GitHub n’est plus valable. Refais la liaison avec une nouvelle clé.';
   if (code === 403 || code === 404) return `La clé GitHub ne donne pas accès au dépôt ${DEPOT}. Vérifie le droit « Contents : Read and write ».`;
-  if (code === 409) return 'Le contenu vient d’être modifié ailleurs. Réessaie.';
+  if (code === 409 || code === 422) return 'Le contenu vient d’être modifié ailleurs. Réessaie.';
   return `GitHub a répondu une erreur (${code}). Réessaie dans un instant.`;
 }
 
-function texteVers64(texte) {
-  let binaire = '';
-  for (const octet of new TextEncoder().encode(texte)) binaire += String.fromCharCode(octet);
-  return btoa(binaire);
-}
 const texteDepuis64 = (base64) => new TextDecoder().decode(Uint8Array.from(atob(base64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
