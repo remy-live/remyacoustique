@@ -1,0 +1,315 @@
+{
+  "apparence": { "design": "fil", "couleurs": "papier" },
+  "moi": {
+    "bio": "Je m’appelle Rémy. Je joue de la guitare et je chante depuis plusieurs années. J’ai toujours aimé lire, écrire et composer.\n\nJ’aime presque tous les styles de musique, surtout la pop anglaise, la chanson française, le fingerpicking, et tout ce qui m’emporte lorsque je l’écoute.",
+    "email": "devoddere.remy@gmail.com",
+    "don": "",
+    "reseaux": [
+      {
+        "nom": "Facebook",
+        "url": "https://www.facebook.com/Remyacoustique/"
+      },
+      {
+        "nom": "YouTube",
+        "url": "https://www.youtube.com/@Remyacoustique"
+      },
+      {
+        "nom": "Spotify",
+        "url": "https://open.spotify.com/artist/2jnvT4RyG0GiQe2yFauR96"
+      },
+      {
+        "nom": "Minut’zik",
+        "url": "https://www.facebook.com/Minut.zik/"
+      }
+    ]
+  },
+  "concerts": [
+    {
+      "id": "concert-2026-07-18-vignot",
+      "date": "2026-07-18",
+      "heure": "",
+      "lieu": "Vign’au T",
+      "ville": "Vignot",
+      "info": "Tournée à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2026-07-12-quincy-landzecourt",
+      "date": "2026-07-12",
+      "heure": "",
+      "lieu": "Café de la Forge",
+      "ville": "Quincy-Landzécourt",
+      "info": "Tournée à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2026-07-10-commercy",
+      "date": "2026-07-10",
+      "heure": "",
+      "lieu": "Le Stan",
+      "ville": "Commercy",
+      "info": "Tournée à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-08-17-chalons",
+      "date": "2025-08-17",
+      "heure": "",
+      "lieu": "Concert privé",
+      "ville": "Châlons-en-Champagne",
+      "info": "",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-08-15-vignot",
+      "date": "2025-08-15",
+      "heure": "",
+      "lieu": "Vign’au T",
+      "ville": "Vignot",
+      "info": "Un tour à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-08-14-commercy",
+      "date": "2025-08-14",
+      "heure": "19:30",
+      "lieu": "Le Stan",
+      "ville": "Commercy",
+      "info": "Un tour à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-08-12-reding",
+      "date": "2025-08-12",
+      "heure": "",
+      "lieu": "L’entr’Potes Café",
+      "ville": "Reding",
+      "info": "Un tour à vélo",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-07-18-la-fleche",
+      "date": "2025-07-18",
+      "heure": "19:30",
+      "lieu": "Le Chat Parti",
+      "ville": "La Flèche",
+      "info": "Un tour à vélo",
+      "lien": "",
+      "image": "images/affiche-tour-a-velo.jpg"
+    },
+    {
+      "id": "concert-2025-06-21-mouy",
+      "date": "2025-06-21",
+      "heure": "19:30",
+      "lieu": "Parc George Sand",
+      "ville": "Mouy",
+      "info": "Fête de la musique, en solo puis avec le groupe Parenthèse",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-03-29-orry",
+      "date": "2025-03-29",
+      "heure": "",
+      "lieu": "Esplanade Anne-Lorraine",
+      "ville": "Orry-la-Ville",
+      "info": "",
+      "lien": "",
+      "image": ""
+    },
+    {
+      "id": "concert-2025-03-11-vineuil",
+      "date": "2025-03-11",
+      "heure": "20:30",
+      "lieu": "Yucca",
+      "ville": "Vineuil-Saint-Firmin",
+      "info": "Scène ouverte",
+      "lien": "",
+      "image": ""
+    }
+  ],
+  "articles": [
+    {
+      "id": "article-tournee-a-velo-2026",
+      "date": "2026-07-16",
+      "titre": "La tournée à vélo 2026",
+      "texte": [
+        {
+          "insert": "Un petit retour de la tournée à vélo.\n"
+        },
+        {
+          "insert": "Vendredi 10 juillet.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Concert chez Stan, à Commercy. C’est de là qu’est partie l’idée de cette tournée.\n"
+        },
+        {
+          "insert": "Samedi 11.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Direction Verdun. J’ai été super bien accueilli chez Sullivan !\n"
+        },
+        {
+          "insert": "Dimanche 12.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Lever à 5 h 30. Il fait tellement chaud, il y a plein de dénivelé et, au début du voyage, ma guitare bascule… Mais après beaucoup d’efforts, j’ai été tellement bien accueilli par des gens tellement sympathiques, et j’ai pu jouer au café de la Forge, qui est vraiment chouette.\n"
+        },
+        {
+          "insert": "Lundi 13.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Direction Charleville-Mézières, en passant par Mouzon et Sedan. Toujours une chaleur horrible, mais je crois que j’ai trouvé le truc pour rouler quand il fait très chaud : boire tout le temps, se lever à 5 h du matin et s’arroser régulièrement.\n"
+        },
+        {
+          "insert": "Mardi 14.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Direction Rethel. Quand je suis arrivé dans le village, j’ai regardé où était la maison d’hôtes : elle était 10 km en arrière, là où j’étais déjà passé.\n"
+        },
+        {
+          "insert": "Mercredi 15.",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " Direction Reims, et une grosse galère… mon porte-guitare qui se détache. À base de vis restantes, de pâte Sugru et de scotch d’électricien, ça a l’air de tenir.\n"
+        }
+      ]
+    },
+    {
+      "id": "article-un-tour-a-velo",
+      "date": "2025-08-17",
+      "titre": "Un tour à vélo, été 2025",
+      "texte": [
+        {
+          "insert": {
+            "photo": "images/affiche-tour-a-velo.jpg"
+          }
+        },
+        {
+          "insert": "L’été 2025, je suis parti jouer à vélo, avec la guitare et le looper.\nCinq arrêts : Le Chat Parti à La Flèche le 18 juillet, L’entr’Potes Café à Reding le 12 août, Le Stan à Commercy le 14, le Vign’au T à Vignot le 15, puis un concert privé à Châlons-en-Champagne le 17.\nAu programme, des reprises (Téléphone, Brassens, Muse, Goldman, Aznavour, Gainsbourg, U2) et mes compositions.\n"
+        },
+        {
+          "insert": {
+            "youtube": "pDbYEGikJbE"
+          }
+        }
+      ]
+    },
+    {
+      "id": "article-minutzik",
+      "date": "2020-11-01",
+      "titre": "Minut’zik, une minute de musique par jour",
+      "texte": [
+        {
+          "insert": "Voici un projet, défi personnel : une vidéo musicale d’une minute chaque jour.\nMon premier objectif est d’en publier 100. Le second est de pérenniser cela sur une année entière.\nIl y aura des compositions (dont des extraits) instrumentales ou non, des reprises, des jeux, des tutoriels, des découvertes. La vidéo n° 1 date du 1er novembre 2020.\n"
+        },
+        {
+          "insert": "La page Minut’zik sur Facebook",
+          "attributes": {
+            "link": "https://www.facebook.com/Minut.zik/"
+          }
+        },
+        {
+          "insert": "\n"
+        }
+      ]
+    }
+  ],
+  "videos": [
+    {
+      "id": "hB3_13SdBP0",
+      "titre": "Mon amour est foutu",
+      "image": "images/video-hB3_13SdBP0.jpg"
+    },
+    {
+      "id": "gRwTQ8JOfy0",
+      "titre": "Tout va bien",
+      "image": "images/video-gRwTQ8JOfy0.jpg"
+    },
+    {
+      "id": "Pl3RsG-NRuQ",
+      "titre": "Ma plume",
+      "image": "images/video-Pl3RsG-NRuQ.jpg"
+    },
+    {
+      "id": "dwKRdd5D0ys",
+      "titre": "La complainte de la butte",
+      "image": "images/video-dwKRdd5D0ys.jpg"
+    },
+    {
+      "id": "pDbYEGikJbE",
+      "titre": "En concert à Commercy",
+      "image": "images/video-pDbYEGikJbE.jpg"
+    },
+    {
+      "id": "VorpeVrpVIc",
+      "titre": "Dueling Ninjas",
+      "image": "images/video-VorpeVrpVIc.jpg"
+    }
+  ],
+  "albums": [
+    {
+      "titre": "D’une oreille",
+      "annee": 2019,
+      "image": "images/album-dune-oreille.jpg",
+      "texte": "Mon second album, inspiré en grande partie par les dérives de notre société.",
+      "pistes": [
+        "Photos souvenirs",
+        "Pas pour la gloire",
+        "On peut",
+        "Les bonimenteuses",
+        "L’amour",
+        "Les amis",
+        "Hypersensible",
+        "Double sens",
+        "Au diapason"
+      ],
+      "ecouter": "https://open.spotify.com/artist/2jnvT4RyG0GiQe2yFauR96"
+    },
+    {
+      "titre": "Entre les lignes",
+      "annee": 2013,
+      "image": "images/album-entre-les-lignes.jpg",
+      "texte": "Mon premier album, enregistré par Tomasz et financé avec l’aide d’amis.",
+      "pistes": [
+        "De ton mieux",
+        "Dis moi",
+        "Entre les lignes",
+        "Interlude",
+        "Jamais au grand jamais",
+        "Le rouge",
+        "Les choses",
+        "Lola",
+        "Quel royaume",
+        "Te souviens-tu ?",
+        "Trop belle"
+      ],
+      "ecouter": "https://open.spotify.com/album/6JF6ptwuqqtMFeG1D4jAHv"
+    }
+  ]
+}
