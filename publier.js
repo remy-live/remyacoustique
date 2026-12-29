@@ -149,10 +149,12 @@ async function formulaire(contenu) {
       e.preventDefault();
       if (bouton.disabled) return;
       try {
-        const valeurs = Object.fromEntries(champs.map((c) => [c.nom, c.valeur()]));
+        const lot = champs.find((c) => c.lot)?.lot();
+        const valeurs = Object.fromEntries(champs.filter((c) => !lot?.length || !PROPRES.includes(c.nom)).map((c) => [c.nom, c.valeur()]));
         bouton.disabled = true;
         bouton.textContent = 'Envoi…';
-        await publier(r, valeurs, (fraction) => { bouton.textContent = fraction < 1 ? `Envoi… ${Math.floor(fraction * 100)} %` : 'Envoi…'; });
+        const suivre = (debut) => (fraction) => { bouton.textContent = fraction < 1 ? `${debut} ${Math.floor(fraction * 100)} %` : debut; };
+        await (lot?.length ? publierLot(r, valeurs, lot, suivre) : publier(r, valeurs, suivre('Envoi…')));
       } catch (erreur) {
         bouton.disabled = false;
         bouton.textContent = libelle;
@@ -169,6 +171,9 @@ async function formulaire(contenu) {
       existant && !r.unique && boutonSupprimer(existant, r.resume(existant)[0])),
   );
 }
+
+// Quand plusieurs morceaux partent ensemble, ces champs sont propres à chacun ; les autres valent pour tous.
+const PROPRES = ['son', 'titre', 'texte'];
 
 // Une sorte de champ rend : son nœud, sa valeur brute (brouillon) et sa valeur vérifiée.
 const CHAMPS = {
@@ -231,29 +236,61 @@ const CHAMPS = {
   // Le fichier choisi reste sur l'appareil jusqu'à la publication : il est trop lourd pour le brouillon.
   son(champ, depart = null, { signaler, change }) {
     let choix = depart;
+    let lot = [];
+    const lignes = el('div', { className: 'lot' });
     const ecoute = el('audio', { controls: true });
     const montrer = () => {
       ecoute.hidden = !choix;
       if (choix) ecoute.src = estNouvelle(choix.fichier) ? URL.createObjectURL(choix.fichier) : choix.fichier;
     };
     montrer();
-    const entree = el('input', { id: `champ-${champ.nom}`, type: 'file', accept: '.mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a', onchange: async () => {
-      const [fichier] = entree.files;
+    const entree = el('input', { id: `champ-${champ.nom}`, type: 'file', accept: '.mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a', multiple: !enModification, onchange: async () => {
+      const fichiers = [...entree.files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+      const [fichier] = fichiers;
       if (!fichier) return;
       try {
+        if (fichiers.length > 1) {
+          await choisirLot(fichiers);
+          entree.value = '';
+          return;
+        }
         choix = await lireSon(fichier);
+        montrerLot([]);
         signaler('');
         montrer();
         const titre = page.querySelector('#champ-titre');
-        titre.value ||= fichier.name.replace(/\.\w+$/, '').replace(/^\d+[\s._-]+/, '').replace(/_/g, ' ').trim();
+        titre.value ||= titreDe(fichier);
         change();
       } catch (erreur) {
         signaler(erreur.message);
       }
       entree.value = '';
     } });
+    const montrerLot = (nouveau) => {
+      lot = nouveau;
+      lignes.replaceChildren(...(lot.length ? [el('p', {}, `${lot.length} morceaux. Vérifie les titres ; « À savoir » et la pochette iront sur tous.`)] : []), ...lot.map((m) => m.ligne));
+      for (const nom of ['titre', 'texte']) page.querySelector(`#champ-${nom}`).parentElement.hidden = lot.length > 0;
+    };
+    const choisirLot = async (fichiers) => {
+      const nouveau = [];
+      const refus = [];
+      for (const fichier of fichiers) {
+        try {
+          const m = { son: await lireSon(fichier), titre: el('input', { type: 'text', 'aria-label': `Titre de ${fichier.name}`, value: titreDe(fichier) }) };
+          m.ligne = el('div', { className: 'reseau' }, m.titre, el('button', { type: 'button', className: 'lien supprimer', onclick: () => montrerLot(lot.filter((x) => x !== m)) }, 'Retirer'));
+          nouveau.push(m);
+        } catch (erreur) {
+          refus.push(`${fichier.name} : ${erreur.message}`);
+        }
+      }
+      choix = null;
+      montrer();
+      montrerLot(nouveau);
+      signaler(refus.join(' '));
+    };
     return {
-      noeud: el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, champ.texte), el('small', {}, 'MP3 ou M4A, 60 Mo maximum'), ecoute),
+      lot: () => lot,
+      noeud: el('div', {}, el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, enModification ? champ.texte : 'Choisir un ou plusieurs morceaux'), el('small', {}, 'MP3 ou M4A, 60 Mo maximum chacun'), ecoute), lignes),
       brut: () => (choix && !estNouvelle(choix.fichier) ? choix : undefined),
       valeur() {
         if (!choix) { entree.focus(); throw new Error('Il manque : le morceau.'); }
@@ -311,6 +348,39 @@ function nomReseau(saisie) {
 const estNouvelle = (source) => source instanceof File || (typeof source === 'string' && source.startsWith('data:'));
 
 async function publier(r, valeurs, avancee) {
+  const resultat = await mettreEnLigne(r, valeurs, avancee);
+  etat = message(enLigne ? 'C’est en ligne. ' : 'C’est affiché, dans ton navigateur seulement. ');
+  etat.append(el('a', { href: `#${r.ancre(resultat)}` }, 'Voir sur le site'));
+  if (r.partageable) etat.append(el('br'), partager(resultat));
+  await terminer();
+}
+
+// Du dernier au premier : le plus récent s'affiche en haut, la liste garde donc l'ordre choisi.
+// Un morceau publié sort du lot : après une panne, « Publier » reprend avec ceux qui restent.
+async function publierLot(r, communs, lot, suivre) {
+  if (lot.some((m) => !m.titre.value.trim())) throw new Error('Il manque un titre.');
+  const total = lot.length;
+  while (lot.length) {
+    const m = lot[lot.length - 1];
+    const debut = `Envoi ${total - lot.length + 1} sur ${total}…`;
+    suivre(debut)(1);
+    await mettreEnLigne(r, { ...communs, son: m.son, titre: m.titre.value.trim(), texte: '' }, suivre(debut));
+    lot.pop();
+    m.ligne.remove();
+  }
+  etat = message(`${total} morceaux ${enLigne ? 'sont en ligne' : 'sont affichés, dans ton navigateur seulement'}. `);
+  etat.append(el('a', { href: '#musique' }, 'Voir sur le site'));
+  await terminer();
+}
+
+async function terminer() {
+  memoire.effacer(cleBrouillon());
+  enModification = null;
+  afficher(await charger());
+  await allerAuFormulaire();
+}
+
+async function mettreEnLigne(r, valeurs, avancee) {
   const id = enModification;
   const intitule = r.unique ? 'Mes infos' : r.resume(r.creer(valeurs)).filter(Boolean).join(', ');
 
@@ -341,13 +411,7 @@ async function publier(r, valeurs, avancee) {
     elements.unshift(resultat);
   }, { depots, avancee, retirer: remplace || null, page: r.partageable && (() => pagePartage(resultat)) });
 
-  memoire.effacer(cleBrouillon());
-  enModification = null;
-  etat = message(enLigne ? 'C’est en ligne. ' : 'C’est affiché, dans ton navigateur seulement. ');
-  etat.append(el('a', { href: `#${r.ancre(resultat)}` }, 'Voir sur le site'));
-  if (r.partageable) etat.append(el('br'), partager(resultat));
-  afficher(await charger());
-  await allerAuFormulaire();
+  return resultat;
 }
 
 const partager = (x) => (enLigne
@@ -478,6 +542,9 @@ function pied() {
 }
 
 // --- Outils ---
+
+// « 03 - Hypersensible.mp3 » devient « Hypersensible ».
+const titreDe = (fichier) => fichier.name.replace(/\.\w+$/, '').replace(/^\d+[\s._-]+/, '').replace(/_/g, ' ').trim();
 
 function identifiant(prefixe, texte) {
   const mots = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

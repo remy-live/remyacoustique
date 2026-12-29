@@ -226,6 +226,7 @@ a{color:inherit;text-underline-offset:.18em}
 .croix{position:absolute;top:8px;right:8px;z-index:1;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--encre);color:#fff;font:400 30px/1 "Sofia Sans",sans-serif;cursor:pointer}
 .reseau{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;align-items:center;padding:12px 0;border-top:1px solid var(--filet)}
 .reseau input:first-child{grid-column:1/-1}
+.lot .reseau{padding:6px 0}.lot .reseau input{grid-column:auto}
 
 /* Choix de l'apparence */
 .apparence{margin-top:26px}
