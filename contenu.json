@@ -275,7 +275,19 @@
       "image": "images/video-VorpeVrpVIc.jpg"
     }
   ],
-  "musiques": [],
+  "musiques": [
+    {
+      "id": "morceau-l-amour",
+      "date": "2026-12-29",
+      "son": {
+        "fichier": "musique/morceau-l-amour-my8vb8lm.mp3",
+        "duree": 118
+      },
+      "titre": "L'amour",
+      "info": "",
+      "image": ""
+    }
+  ],
   "albums": [
     {
       "titre": "D’une oreille",
