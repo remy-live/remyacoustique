@@ -1,8 +1,8 @@
-import { charger, enregistrer, enLigne, relie, ouvert, relier, deverrouiller, verrouiller, delier, effacerEssai, memoire, DEPOT } from './contenu.js';
+import { charger, enregistrer, enLigne, verifierAcces, ouvert, motChoisi, entrer, sortir, effacerEssai, memoire } from './contenu.js';
 import { el, aujourdhui, dateSimple, idYoutube, lienSur } from './outils.js';
 import { appliquer, choixDesign, choixCouleurs, DESIGNS, PALETTES } from './apparence.js';
 import { creerEditeur } from './editeur.js';
-import { pagePartage, versFacebook, attendre } from './partage.js';
+import { pagePartage, versFacebook } from './partage.js';
 
 const page = document.getElementById('publier');
 
@@ -69,10 +69,14 @@ let rubrique = 'concerts';
 let enModification = null; // identifiant de l'élément modifié
 let etat = null;           // dernier message affiché
 let afficher;              // redessine le site après une publication, fourni par site.js
+let codeRecu = '';         // code d'installation porté par le premier lien
 
-export async function ouvrir(redessiner) {
+export async function ouvrir(redessiner, code) {
   afficher = redessiner;
+  codeRecu = code || codeRecu;
+  if (code) history.replaceState(null, '', '#publier');
   etat = null;
+  await verifierAcces();
   await dessiner();
 }
 
@@ -85,14 +89,13 @@ const cleBrouillon = () => `remy-brouillon-${rubrique}`;
 
 async function dessiner() {
   const contenu = await charger();
-  const pret = ouvert();
-  const corps = pret
+  const corps = ouvert()
     ? [onglets(), ...(rubrique === 'moi' ? [apparence(contenu), await formulaire(contenu)] : [await formulaire(contenu), liste(contenu)]), pied()]
-    : [relie() ? serrure() : liaison()];
+    : [serrure()];
   page.replaceChildren(
     el('a', { className: 'retour', href: '#accueil' }, '← Retour au site'),
     el('h1', {}, 'Publier'),
-    enLigne ? '' : el('p', { className: 'essai' }, 'Mode essai : ce que tu publies ici s’affiche seulement dans ton navigateur. Rien n’est mis en ligne.'),
+    enLigne ? '' : el('p', { className: 'essai' }, 'Mode essai : ce que tu publies ici s’affiche seulement dans ton navigateur. Rien n’est mis en ligne. Pour publier, passe par ', el('a', { href: 'https://remyacoustique.fr/#publier' }, 'remyacoustique.fr'), '.'),
     ...corps,
   );
 }
@@ -144,7 +147,7 @@ async function formulaire(contenu) {
         const valeurs = Object.fromEntries(champs.map((c) => [c.nom, c.valeur()]));
         bouton.disabled = true;
         bouton.textContent = 'Envoi…';
-        await publier(r, valeurs);
+        await publier(r, valeurs, (fraction) => { bouton.textContent = fraction < 1 ? `Envoi… ${Math.floor(fraction * 100)} %` : 'Envoi…'; });
       } catch (erreur) {
         bouton.disabled = false;
         bouton.textContent = libelle;
@@ -245,7 +248,7 @@ const CHAMPS = {
       entree.value = '';
     } });
     return {
-      noeud: el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, champ.texte), el('small', {}, 'MP3 ou M4A, 20 Mo maximum'), ecoute),
+      noeud: el('div', { className: 'photo' }, entree, el('label', { htmlFor: entree.id }, champ.texte), el('small', {}, 'MP3 ou M4A, 60 Mo maximum'), ecoute),
       brut: () => (choix && !estNouvelle(choix.fichier) ? choix : undefined),
       valeur() {
         if (!choix) { entree.focus(); throw new Error('Il manque : le morceau.'); }
@@ -302,7 +305,7 @@ function nomReseau(saisie) {
 
 const estNouvelle = (source) => source instanceof File || (typeof source === 'string' && source.startsWith('data:'));
 
-async function publier(r, valeurs) {
+async function publier(r, valeurs, avancee) {
   const id = enModification;
   const intitule = r.unique ? 'Mes infos' : r.resume(r.creer(valeurs)).filter(Boolean).join(', ');
 
@@ -331,27 +334,20 @@ async function publier(r, valeurs) {
       resultat.id += `-${n}`;
     }
     elements.unshift(resultat);
-  }, intitule, { depots, retirer: remplace, page: r.partageable && (() => pagePartage(resultat)) });
+  }, { depots, avancee, retirer: remplace || null, page: r.partageable && (() => pagePartage(resultat)) });
 
   memoire.effacer(cleBrouillon());
   enModification = null;
-  etat = message(enLigne ? 'C’est publié. Tout le monde le verra d’ici une à deux minutes. ' : 'C’est affiché, dans ton navigateur seulement. ');
+  etat = message(enLigne ? 'C’est en ligne. ' : 'C’est affiché, dans ton navigateur seulement. ');
   etat.append(el('a', { href: `#${r.ancre(resultat)}` }, 'Voir sur le site'));
   if (r.partageable) etat.append(el('br'), partager(resultat));
   afficher(await charger());
   await allerAuFormulaire();
 }
 
-// Le bouton Facebook s'active quand la page est vraiment en ligne, sinon Facebook retient une page vide.
-function partager(x) {
-  const zone = el('span', {}, enLigne ? 'Partage Facebook : disponible dans un instant…' : 'Sur le vrai site, un bouton « Partager sur Facebook » apparaît ici.');
-  if (enLigne) {
-    attendre(x, () => !page.hidden).then((prete) => {
-      zone.replaceChildren(prete ? el('a', { className: 'bouton', href: versFacebook(x), target: '_blank', rel: 'noopener' }, 'Partager sur Facebook') : 'La page n’est pas encore en ligne. Reviens la partager plus tard.');
-    });
-  }
-  return zone;
-}
+const partager = (x) => (enLigne
+  ? el('a', { className: 'bouton', href: versFacebook(x), target: '_blank', rel: 'noopener' }, 'Partager sur Facebook')
+  : 'Sur le vrai site, un bouton « Partager sur Facebook » apparaît ici.');
 
 // --- Liste de ce qui est en ligne ---
 
@@ -374,9 +370,10 @@ function liste(contenu) {
 function boutonSupprimer(x, titre) {
   const cle = rubrique;
   let arme = false;
-  const changer = async (modifier, intitule, options, suite) => {
+  const changer = async (modifier, options, suite) => {
     try {
-      etat = suite(await enregistrer(modifier, intitule, options));
+      await enregistrer(modifier, options);
+      etat = suite();
       afficher(await charger());
     } catch (erreur) {
       etat = message(erreur.message, true);
@@ -392,10 +389,10 @@ function boutonSupprimer(x, titre) {
     }
     bouton.disabled = true;
     const chemin = x.son?.fichier; // la musique est retirée du site avec son annonce ; les photos restent
-    changer((contenu) => { contenu[cle] = contenu[cle].filter((y) => y.id !== x.id); }, `Suppression : ${titre}`, { retirer: chemin }, (sha) => {
+    changer((contenu) => { contenu[cle] = contenu[cle].filter((y) => y.id !== x.id); }, { retirer: chemin }, () => {
       if (enModification === x.id) { enModification = null; memoire.effacer(cleBrouillon()); }
       const fait = message(`Supprimé : ${titre}. `);
-      fait.append(el('button', { type: 'button', className: 'lien', onclick: () => changer((contenu) => { if (!contenu[cle].some((y) => y.id === x.id)) contenu[cle].unshift(x); }, `Rétabli : ${titre}`, { depots: sha ? [{ chemin, source: { sha } }] : [] }, () => message(`Rétabli : ${titre}.`)) }, 'Annuler la suppression'));
+      fait.append(el('button', { type: 'button', className: 'lien', onclick: () => changer((contenu) => { if (!contenu[cle].some((y) => y.id === x.id)) contenu[cle].unshift(x); }, { retablir: chemin }, () => message(`Rétabli : ${titre}.`)) }, 'Annuler la suppression'));
       return fait;
     });
   } }, 'Supprimer');
@@ -411,10 +408,10 @@ function apparence(contenu) {
   const garder = el('button', { type: 'button', className: 'bouton', onclick: async () => {
     garder.disabled = true;
     try {
-      await enregistrer((c) => { c.apparence = { ...choix }; }, `Apparence : ${DESIGNS[choix.design]}, ${PALETTES[choix.couleurs]}`);
+      await enregistrer((c) => { c.apparence = { ...choix }; });
       contenu = await charger();
       afficher(contenu);
-      zoneEtat.replaceChildren(message(`${enLigne ? 'C’est en ligne d’ici une à deux minutes' : 'C’est gardé, dans ton navigateur'} : ${DESIGNS[choix.design]}, ${PALETTES[choix.couleurs]}.`));
+      zoneEtat.replaceChildren(message(`${enLigne ? 'C’est en ligne' : 'C’est gardé, dans ton navigateur'} : ${DESIGNS[choix.design]}, ${PALETTES[choix.couleurs]}.`));
     } catch (erreur) {
       zoneEtat.replaceChildren(message(erreur.message, true));
     }
@@ -437,68 +434,42 @@ function apparence(contenu) {
     actions, zoneEtat);
 }
 
-// --- Accès : relier l'appareil une fois, puis un mot de passe à chaque ouverture ---
-
-const LONGUEUR = 10; // caractères minimum du mot de passe
-
-function champSecret(id, texte, remplissage) {
-  const entree = el('input', { id, type: 'password', autocomplete: remplissage, required: true });
-  return { entree, noeud: el('div', {}, el('label', { htmlFor: id }, texte), entree) };
-}
-
-// Aide le trousseau (Face ID) à retrouver le bon mot de passe.
-const compte = () => el('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'Publier', hidden: true, readonly: '' });
-
-function formulaireAcces(champs, libelle, valider, ...suite) {
-  const souci = el('div', { role: 'status' });
-  const bouton = el('button', { className: 'bouton', type: 'submit' }, libelle);
-  return el('form', { novalidate: '', onsubmit: async (e) => {
-    e.preventDefault();
-    bouton.disabled = true;
-    try {
-      await valider();
-      etat = null;
-      afficher(await charger());
-      await dessiner();
-    } catch (erreur) {
-      souci.replaceChildren(message(erreur.message, true));
-      bouton.disabled = false;
-    }
-  } }, compte(), champs.map((c) => c.noeud), souci, el('div', { className: 'actions' }, bouton, suite));
-}
+// --- Accès ---
 
 function serrure() {
-  const mot = champSecret('mot-de-passe', 'Mot de passe', 'current-password');
-  return el('div', { className: 'liaison' }, el('h3', {}, 'Zone réservée'),
-    formulaireAcces([mot], 'Ouvrir', () => deverrouiller(mot.entree.value),
-      el('button', { type: 'button', className: 'lien', onclick: () => { delier(); dessiner(); } }, 'Mot de passe oublié : relier à nouveau')));
-}
-
-function liaison() {
-  const cle = champSecret('cle-github', 'Clé GitHub', 'off');
-  const mot = champSecret('mot-de-passe', `Choisis un mot de passe (${LONGUEUR} caractères minimum)`, 'new-password');
-  return el('div', { className: 'liaison' },
-    el('h3', {}, 'Relier cet appareil, une seule fois'),
-    el('ol', {},
-      el('li', {}, 'Ouvre ', el('a', { href: 'https://github.com/settings/personal-access-tokens/new' }, 'la création de clé sur GitHub'), '.'),
-      el('li', {}, `Repository access : « Only select repositories », puis ${DEPOT}.`),
-      el('li', {}, 'Permissions : « Contents », en « Read and write ». Rien d’autre.'),
-      el('li', {}, 'Crée la clé, colle-la ici, et choisis le mot de passe qui ouvrira cette zone.'),
-    ),
-    formulaireAcces([cle, mot], 'Relier', () => {
-      if (!cle.entree.value.trim()) throw new Error('Il manque : la clé GitHub.');
-      if (mot.entree.value.length < LONGUEUR) throw new Error(`Le mot de passe doit avoir au moins ${LONGUEUR} caractères.`);
-      return relier(cle.entree.value.trim(), mot.entree.value);
-    }),
-  );
+  const premiere = !motChoisi();
+  const champ = (id, texte, attributs) => { const entree = el('input', { id, required: true, ...attributs }); return { entree, noeud: el('div', {}, el('label', { htmlFor: id }, texte), entree) }; };
+  const code = premiere && champ('code', 'Code d’installation', { type: 'text', autocomplete: 'off', autocapitalize: 'off', value: codeRecu });
+  const mot = champ('mot-de-passe', premiere ? 'Mot de passe (10 caractères minimum)' : 'Mot de passe', { type: 'password', autocomplete: premiere ? 'new-password' : 'current-password' });
+  const encore = premiere && champ('encore', 'Le même, encore une fois', { type: 'password', autocomplete: 'new-password' });
+  const souci = el('div', { role: 'status' });
+  const bouton = el('button', { className: 'bouton', type: 'submit' }, premiere ? 'Choisir ce mot de passe' : 'Ouvrir');
+  return el('div', { className: 'serrure' }, el('h3', {}, premiere ? 'Choisis ton mot de passe' : 'Zone réservée'),
+    el('form', { novalidate: '', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!mot.entree.value) { mot.entree.focus(); return; }
+      bouton.disabled = true;
+      try {
+        if (premiere && mot.entree.value !== encore.entree.value) throw new Error('Les deux mots de passe ne sont pas les mêmes.');
+        await entrer(mot.entree.value, premiere ? code.entree.value.trim() : undefined);
+        afficher(await charger());
+        await dessiner();
+      } catch (erreur) {
+        souci.replaceChildren(message(erreur.message, true));
+        bouton.disabled = false;
+      }
+    } },
+      // Un nom caché aide le trousseau (Face ID) à retrouver le bon mot de passe.
+      el('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'Publier', hidden: true, readonly: '' }),
+      code && code.noeud, mot.noeud, encore && encore.noeud, souci,
+      el('div', { className: 'actions' }, bouton)));
 }
 
 function pied() {
-  const actions = enLigne
-    ? [el('button', { type: 'button', className: 'lien', onclick: () => { verrouiller(); dessiner(); } }, 'Fermer la zone'),
-      el('button', { type: 'button', className: 'lien', onclick: () => { delier(); charger().then(afficher); dessiner(); } }, 'Délier cet appareil')]
-    : [el('button', { type: 'button', className: 'lien', onclick: async () => { effacerEssai(); enModification = null; etat = null; afficher(await charger()); dessiner(); } }, 'Revenir au contenu de départ')];
-  return el('p', { className: 'pied-publier actions' }, actions);
+  const action = enLigne
+    ? el('button', { type: 'button', className: 'lien', onclick: async () => { await sortir(); dessiner(); } }, 'Fermer la zone sur cet appareil')
+    : el('button', { type: 'button', className: 'lien', onclick: async () => { effacerEssai(); enModification = null; etat = null; afficher(await charger()); dessiner(); } }, 'Revenir au contenu de départ');
+  return el('p', { className: 'pied-publier actions' }, action);
 }
 
 // --- Outils ---
@@ -512,12 +483,12 @@ const nommer = (source, intitule, suffixe) => (source instanceof File
   ? `musique/${identifiant('morceau', intitule)}-${suffixe}.${source.name.split('.').pop().toLowerCase()}`
   : `images/${identifiant('photo', intitule)}-${suffixe}.jpg`);
 
-const POIDS_SON = 20e6;
+const POIDS_SON = 60e6;
 
 // Vérifie que le navigateur sait lire ce fichier, et mesure sa durée.
 async function lireSon(fichier) {
   if (!/\.(mp3|m4a)$/i.test(fichier.name)) throw new Error('Il me faut un fichier MP3 ou M4A. Sur Mac, l’application Musique sait convertir les autres formats.');
-  if (fichier.size > POIDS_SON) throw new Error(`Ce fichier pèse ${Math.round(fichier.size / 1e6)} Mo, la limite est de 20 Mo. Exporte-le en MP3 à 192 ou 256 kb/s.`);
+  if (fichier.size > POIDS_SON) throw new Error(`Ce fichier pèse ${Math.round(fichier.size / 1e6)} Mo, la limite est de 60 Mo. Exporte-le en MP3 à 192 ou 256 kb/s.`);
   const url = URL.createObjectURL(fichier);
   try {
     const duree = await new Promise((ok, ko) => {

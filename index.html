@@ -16,8 +16,9 @@
 <script>
   try { Object.assign(document.documentElement.dataset, { design: 'fil', couleurs: 'papier' }, JSON.parse(localStorage.getItem('remy-apparence'))); } catch { /* navigation privée */ }
 </script>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="designs.css">
+<script type="importmap">{"imports":{"./apparence.js":"./apparence.js?v=afa4b8c4","./contenu.js":"./contenu.js?v=c25e4e66","./editeur.js":"./editeur.js?v=30eecb9f","./lecteur.js":"./lecteur.js?v=a20b6d1d","./outils.js":"./outils.js?v=57a3a2ff","./partage.js":"./partage.js?v=83f68c19","./publier.js":"./publier.js?v=9833aa41","./texte.js":"./texte.js?v=c013a9fc"}}</script>
+<link rel="stylesheet" href="style.css?v=41f5d544">
+<link rel="stylesheet" href="designs.css?v=32f41c30">
 </head>
 <body>
 
@@ -170,6 +171,6 @@
 </footer>
 
 <noscript><p class="sans-js">Ce site a besoin de JavaScript pour afficher les concerts et les nouvelles.</p></noscript>
-<script type="module" src="site.js"></script>
+<script type="module" src="site.js?v=d1a4b3a7"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { charger, enregistrer, enLigne, lectureIntegree, relie } from './contenu.js';
+import { charger, enregistrer, enLigne, lectureIntegree, habitue } from './contenu.js';
 import { appliquer, retenir, barre } from './apparence.js';
 import { el, jour, dateLongue, dateSimple, heure, aujourdhui, lienSur, imageSure, imageVideo } from './outils.js';
 import { rendre, enTexte, premier, liens } from './texte.js';
@@ -102,7 +102,7 @@ function nouvelles(liste, videos) {
 }
 
 function article(a, liste) {
-  const gerant = !enLigne || relie();
+  const gerant = !enLigne || habitue();
   $('article').replaceChildren(
     el('p', { className: 'ligne' }, el('a', { className: 'retour', href: '#nouvelles' }, '← Toutes les nouvelles'),
       gerant && el('a', { className: 'retour', href: '#publier', onclick: async (e) => { e.preventDefault(); (await import('./publier.js')).preparerModification('articles', a.id); location.hash = 'publier'; } }, 'Modifier cet article')),
@@ -179,7 +179,7 @@ function moi({ bio, email, don, reseaux }) {
 }
 
 function afficher(contenu) {
-  document.querySelector('.bas a').hidden = enLigne && !relie(); // les visiteurs ne voient pas « Publier »
+  document.querySelector('.bas a').hidden = enLigne && !habitue(); // les visiteurs ne voient pas « Publier »
   appliquer(contenu.apparence);
   retenir(contenu.apparence);
   concerts(contenu.concerts);
@@ -198,9 +198,10 @@ async function naviguer() {
   const ancre = decodeURIComponent(location.hash.slice(1));
   const contenu = await charger();
   const a = contenu.articles.find((x) => x.id === ancre);
-  const vue = ancre === 'publier' ? 'publier' : a ? 'article' : 'accueil';
+  const acces = /^publier(?:-(\w+))?$/.exec(ancre); // le premier lien porte le code d'installation
+  const vue = acces ? 'publier' : a ? 'article' : 'accueil';
 
-  if (vue === 'publier') await (await import('./publier.js')).ouvrir(afficher);
+  if (vue === 'publier') await (await import('./publier.js')).ouvrir(afficher, acces[1]);
   if (vue === 'article') article(a, contenu.videos);
   for (const nom of ['accueil', 'article', 'publier']) $(nom).hidden = nom !== vue;
   document.title = a ? `${a.titre} – Rémy en acoustique` : 'Rémy en acoustique';

@@ -1,14 +1,11 @@
 // Lecture et écriture du contenu du site.
-// Sur remyacoustique.fr : le fichier contenu.json du dépôt GitHub.
+// Sur remyacoustique.fr : le fichier contenu.json de l'hébergement, écrit par publier.php.
 // Ailleurs (aperçu, essai) : une copie gardée dans ce navigateur, rien n'est publié.
-// Pas de publication depuis github.io : tous les projets y partagent le même stockage, donc la même clé.
 
-export const DEPOT = 'remy-live/remyacoustique';
-const BRANCHE = 'main';
-const API = `https://api.github.com/repos/${DEPOT}/`;
-const CLE_JETON = 'remy-jeton';
 const CLE_ESSAI = 'remy-essai';
+const CLE_HABITUE = 'remy-publie'; // cet appareil a déjà ouvert la zone : le lien « Publier » s'y affiche
 const LISTES = ['concerts', 'articles', 'videos', 'musiques'];
+const TRANCHE = 2e6; // les fichiers partent par morceaux de 2 Mo
 
 export const enLigne = /^(www\.)?remyacoustique\.fr$/.test(location.hostname);
 
@@ -57,40 +54,30 @@ function reprendreEssai(essai, base) {
   return essai;
 }
 
-// --- Accès : la clé GitHub est rangée chiffrée par le mot de passe, et n'est lisible qu'une fois la zone ouverte ---
+// --- Accès : un mot de passe, puis un cookie que le site ne peut pas lire ---
 
-let jeton = null; // en mémoire seulement : tout rechargement referme la zone
+let ouverte = false;
+let choisi = true;
 
-export const relie = () => Boolean(memoire.lire(CLE_JETON));
-export const ouvert = () => !enLigne || Boolean(jeton);
-export const verrouiller = () => { jeton = null; };
-export const delier = () => { jeton = null; memoire.effacer(CLE_JETON); };
+export const ouvert = () => !enLigne || ouverte;
+export const motChoisi = () => choisi;
+export const habitue = () => Boolean(memoire.lire(CLE_HABITUE));
 
-export async function relier(cle, motDePasse) {
-  // Un petit essai d'écriture (invisible dans le dépôt) : lire ne prouverait rien, le dépôt est public.
-  const reponse = await github('git/blobs', { method: 'POST', corps: { content: 'essai', encoding: 'utf-8' }, cle });
-  if (!reponse.ok) throw new Error(message(reponse.status));
-  const sel = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const secret = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cleDepuis(motDePasse, sel), new TextEncoder().encode(cle));
-  const coffre = JSON.stringify({ sel: [...sel], iv: [...iv], secret: [...new Uint8Array(secret)] });
-  if (!memoire.ecrire(CLE_JETON, coffre)) throw new Error('Ce navigateur refuse de garder la clé (navigation privée ?).');
-  jeton = cle;
+export async function verifierAcces() {
+  memoire.effacer('remy-jeton'); // l'ancienne clé GitHub ne sert plus
+  if (enLigne) ({ ouvert: ouverte, choisi } = await demander('etat'));
 }
 
-export async function deverrouiller(motDePasse) {
-  const { sel, iv, secret } = JSON.parse(memoire.lire(CLE_JETON));
-  try {
-    const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv) }, await cleDepuis(motDePasse, new Uint8Array(sel)), new Uint8Array(secret));
-    jeton = new TextDecoder().decode(clair);
-  } catch {
-    throw new Error('Ce n’est pas le bon mot de passe.');
-  }
+// Avec un code d'installation, `mot` devient le mot de passe de la zone.
+export async function entrer(mot, code) {
+  await (code == null ? demander('entrer', JSON.stringify({ mot })) : demander('choisir', JSON.stringify({ mot, code })));
+  ouverte = choisi = true;
+  memoire.ecrire(CLE_HABITUE, '1');
 }
 
-async function cleDepuis(motDePasse, salt) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(motDePasse), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+export async function sortir() {
+  await demander('sortir', '{}');
+  ouverte = false;
 }
 
 export function effacerEssai() {
@@ -99,83 +86,82 @@ export function effacerEssai() {
 }
 
 // Applique `modifier(contenu, adresses)` à la dernière version du contenu, puis l'enregistre.
-// `depots` : les fichiers à déposer, { chemin, source }, où la source est une photo (adresse data:), un fichier
-// choisi, ou { sha } pour remettre un fichier retiré juste avant. `retirer` : le chemin d'un fichier à enlever,
-// dont le sha est rendu. `page()` peut rendre une page de partage { chemin, texte } à déposer avec le reste.
-export async function enregistrer(modifier, intitule, { depots = [], retirer = null, page = null } = {}) {
+// `depots` : les fichiers à déposer, { chemin, source }, où la source est une photo (adresse data:) ou un fichier choisi.
+// `retirer`, `retablir` : le chemin d'un morceau à enlever, ou à remettre. `page()` peut décrire la page de
+// partage à créer. `avancee(fraction)` suit l'envoi des fichiers.
+export async function enregistrer(modifier, { depots = [], retirer = null, retablir = null, page = null, avancee = () => {} } = {}) {
   if (!enLigne) {
     const copie = structuredClone(await charger());
     modifier(copie, depots.map(({ source }) => (source instanceof File ? URL.createObjectURL(source) : source)));
     if (!memoire.ecrire(CLE_ESSAI, JSON.stringify(copie))) throw new Error('Plus de place pour l’essai : les photos y sont limitées. Sur le vrai site, il n’y a pas cette limite.');
     courant = copie;
-    return null;
+    return;
   }
 
-  // Fichiers, contenu et page de partage partent dans un seul commit : une publication = une mise en ligne.
-  const nouveaux = [];
-  for (const { chemin, source } of depots) {
-    const sha = source.sha || (await demander('git/blobs', 'POST', { content: await enBase64(source), encoding: 'base64' })).sha;
-    nouveaux.push({ ...fichier(chemin), sha });
+  const fichiers = await Promise.all(depots.map(async ({ chemin, source }) => ({ chemin, donnees: source instanceof File ? source : await (await fetch(source)).blob() })));
+  const total = fichiers.reduce((somme, { donnees }) => somme + donnees.size, 0);
+  let envoye = 0;
+  for (const { chemin, donnees } of fichiers) {
+    await envoyer(chemin, donnees, (recu) => avancee((envoye + recu) / total));
+    envoye += donnees.size;
   }
 
   for (let essai = 0; ; essai++) {
-    const parent = (await demander(`git/ref/heads/${BRANCHE}`)).object.sha;
-    const contenu = JSON.parse(texteDepuis64((await demander(`contents/contenu.json?ref=${parent}`)).content));
+    const { texte: avant, version } = await derniereVersion();
+    const contenu = JSON.parse(avant);
     modifier(contenu, depots.map(({ chemin }) => chemin));
-    const partage = page?.();
-    const retire = retirer && await empreinte(retirer, parent);
-    const { tree: base } = await demander(`git/commits/${parent}`);
-    const arbre = await demander('git/trees', 'POST', { base_tree: base.sha, tree: [
-      ...nouveaux,
-      { ...fichier('contenu.json'), content: `${JSON.stringify(contenu, null, 2)}\n` },
-      ...(partage ? [{ ...fichier(partage.chemin), content: partage.texte }] : []),
-      ...(retire ? [{ ...fichier(retirer), sha: null }] : []),
-    ] });
-    const commit = await demander('git/commits', 'POST', { message: intitule, tree: arbre.sha, parents: [parent] });
-    const reponse = await github(`git/refs/heads/${BRANCHE}`, { method: 'PATCH', corps: { sha: commit.sha } });
-    if (reponse.ok) { courant = contenu; return retire; }
-    // Le dépôt a changé entre-temps : on recommence à partir de la nouvelle version.
-    if (![409, 422].includes(reponse.status) || essai >= 2) throw new Error(message(reponse.status));
+    const texte = `${JSON.stringify(contenu, null, 2)}\n`;
+    try {
+      await demander('enregistrer', JSON.stringify({ version, contenu: texte, depots: depots.map(({ chemin }) => chemin), partage: page?.(), retirer, retablir }));
+    } catch (erreur) {
+      // Le contenu a changé entre-temps (autre appareil) : on recommence à partir de la nouvelle version.
+      if (erreur.code === 409 && essai < 2) continue;
+      // Réseau perdu : la publication est peut-être passée, et seule la réponse s'est perdue.
+      const passee = !erreur.code && await derniereVersion().then((v) => v.texte === texte, () => false);
+      if (!passee) throw erreur;
+    }
+    courant = contenu;
+    return;
   }
 }
 
-const enBase64 = async (source) => (source instanceof File ? await adresseData(source) : source).split(',')[1];
-
-const adresseData = (fichier) => new Promise((ok, ko) => {
-  const lecture = new FileReader();
-  lecture.onload = () => ok(lecture.result);
-  lecture.onerror = () => ko(new Error('Ce fichier ne se lit plus. Choisis-le à nouveau.'));
-  lecture.readAsDataURL(fichier);
-});
-
-async function empreinte(chemin, version) {
-  const voisins = await demander(`contents/${chemin.slice(0, chemin.lastIndexOf('/'))}?ref=${version}`);
-  return voisins.find((f) => f.path === chemin)?.sha;
+async function derniereVersion() {
+  const reponse = await fetch('contenu.json', { cache: 'no-store' }).catch(horsLigne);
+  if (!reponse.ok) throw new Error('Le contenu du site ne se charge pas. Réessaie dans un instant.');
+  const octets = await reponse.arrayBuffer();
+  const empreinte = await crypto.subtle.digest('SHA-256', octets);
+  return { texte: new TextDecoder().decode(octets), version: [...new Uint8Array(empreinte)].map((o) => o.toString(16).padStart(2, '0')).join('') };
 }
 
-const fichier = (path) => ({ path, mode: '100644', type: 'blob' });
-
-async function demander(chemin, method, corps) {
-  const reponse = await github(chemin, { method, corps });
-  if (!reponse.ok) throw new Error(message(reponse.status));
-  return reponse.json();
+// Envoie un fichier par tranches. Le serveur dit ce qu'il a reçu : après une coupure, on repart de là.
+async function envoyer(chemin, donnees, suivi) {
+  let debut = 0;
+  let pannes = 0;
+  while (debut < donnees.size) {
+    try {
+      const { recu } = await demander(`recevoir&nom=${encodeURIComponent(chemin)}&debut=${debut}`, donnees.slice(debut, debut + TRANCHE));
+      debut = recu;
+      pannes = 0;
+      suivi(debut);
+    } catch (erreur) {
+      if (erreur.code || ++pannes > 3) throw erreur;
+      await new Promise((suite) => { setTimeout(suite, 2000 * pannes); });
+    }
+  }
 }
 
-function github(chemin, { method = 'GET', corps, cle = jeton } = {}) {
-  return fetch(API + chemin, {
-    method,
+const horsLigne = () => { throw new Error('Pas de réseau. Ton texte est gardé, réessaie dans un instant.'); };
+
+// Un corps en fait une demande d'écriture. Les erreurs du serveur portent son explication et leur code.
+async function demander(geste, corps) {
+  const reponse = await fetch(`publier.php?geste=${geste}`, {
+    method: corps == null ? 'GET' : 'POST',
     cache: 'no-store',
-    headers: { Authorization: `Bearer ${cle}`, Accept: 'application/vnd.github+json' },
-    body: corps && JSON.stringify(corps),
-  }).catch(() => { throw new Error('Pas de réseau. Ton texte est gardé, réessaie dans un instant.'); });
+    headers: corps == null ? {} : { 'X-Publier': '1', 'Content-Type': 'application/octet-stream' },
+    body: corps,
+  }).catch(horsLigne);
+  const donnees = await reponse.json().catch(() => null);
+  if (reponse.ok && donnees) return donnees;
+  if (reponse.status === 401) ouverte = false;
+  throw Object.assign(new Error(donnees?.souci || `L’hébergement a répondu une erreur (${reponse.status}). Réessaie dans un instant.`), { code: reponse.status });
 }
-
-function message(code) {
-  if (code === 401) return 'La clé GitHub n’est plus valable. Refais la liaison avec une nouvelle clé.';
-  if (code === 403 || code === 404) return `La clé GitHub ne donne pas accès au dépôt ${DEPOT}. Vérifie le droit « Contents : Read and write ».`;
-  if (code === 413) return 'Ce fichier est trop lourd pour GitHub.';
-  if (code === 409 || code === 422) return 'Le contenu vient d’être modifié ailleurs. Réessaie.';
-  return `GitHub a répondu une erreur (${code}). Réessaie dans un instant.`;
-}
-
-const texteDepuis64 = (base64) => new TextDecoder().decode(Uint8Array.from(atob(base64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));

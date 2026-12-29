@@ -196,10 +196,9 @@ a{color:inherit;text-underline-offset:.18em}
 .en-ligne span{display:block;color:var(--discret);font-size:16px}
 .en-ligne div:last-child{display:flex;gap:16px}
 .supprimer{color:var(--accent)}
-.liaison{margin-top:22px;padding:18px;background:var(--clair)}
-.liaison input{background:#fff}
+.serrure{margin-top:22px;padding:18px;background:var(--clair)}
+.serrure input{background:#fff}
 .pied-publier.actions{gap:8px 26px}
-.liaison ol{margin:10px 0 0 1.2em;list-style:decimal}.liaison li+li{margin-top:6px}
 .pied-publier{margin-top:44px}
 
 /* Éditeur d'articles : mêmes styles que la page finale (.corps) */
